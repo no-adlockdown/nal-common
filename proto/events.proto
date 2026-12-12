@@ -1,0 +1,5 @@
+syntax = "proto3";
+package nal.v1;
+message Event { uint64 sequence=1; int64 timestamp=2; string provider=3; uint32 event_id=4; string user_sid=5; string path=6; bytes authenticode_sha256=7; string publisher=8; string rule_id=9; string token_elevation_type=10; }
+message EventBatch { uint64 first_seq=1; repeated Event events=2; bytes prev_hash=3; bytes batch_hash=4; }
+message EventAck { uint64 last_seq=1; bytes ack_hash=2; }

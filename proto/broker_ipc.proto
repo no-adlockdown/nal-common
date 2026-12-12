@@ -1,0 +1,76 @@
+// === broker_ipc.proto (Medium/High IL <-> NalBroker, 64KiB 상한) ===
+syntax = "proto3";
+package nal.ipc.v1;
+
+enum RequestOperation {
+  UNKNOWN = 0; CHECK = 1; ELEVATE = 2; DROP = 3; // 기존 wire.rs 1..3 완벽 호환
+  INSPECT = 4; SUBMIT_APPROVAL = 5; QUERY_USER_STATE = 6; CONSENT_REPLY = 7; RUN_GRANT = 8;
+}
+
+enum ApprovalKind {
+  APPROVAL_ELEVATE = 0; APPROVAL_ALLOW_EXEC = 1; APPROVAL_ACL_GRANT = 2; APPROVAL_DROP_RIGHTS = 3;
+}
+
+message BrokerRequest {
+  uint32 version = 1;                       // 기존 호환 (1)
+  bytes request_id = 2;                     // 16B UUID v4
+  RequestOperation operation = 3;
+  string path = 4;
+  repeated string args = 5;
+  optional ApprovalSubmission approval = 6;
+  optional ConsentSubmission consent = 7;
+  optional string grant_id = 8;
+}
+
+message ApprovalSubmission {
+  ApprovalKind kind = 1;
+  string reason = 2;                        // 최대 500자 UTF-8 (제어문자 필터링)
+  string template_or_preset = 3;            // "elev.app.nochild" 또는 "modify" / "read" 등
+  uint64 requested_duration_seconds = 4;    // 0=1회성(상승 전용), 28800=8시간, 604800=7일 등
+  bool acl_recursive = 5;                   // 폴더 신청 시 false=이 폴더만, true=하위 전체 재귀
+  optional bytes expected_identity_digest = 6; // 직전 INSPECT에서 사용자가 확인한 증거 요약 해시(변경 시 재확인 요구)
+  string coverage = 7;                      // ACL 전용: "strict" | "managed_only"
+  string trustee_sid = 8;                   // ACL 대상 SID(비우면 호출자 본인 SID, 서비스가 범위 검증)
+  uint32 selected_rights = 9;               // ACL 정규 마스크 또는 커스텀 검사 대상
+  optional bytes expected_argv_digest = 10; // 직전 확인한 정규 인자 해시(BrokerRequest.args 재산출 값과 불일치 시 거부)
+}
+
+message ConsentSubmission { bytes nonce = 1; bool approved = 2; string justification = 3; }
+
+message FileEvidence {
+  string final_path = 1; uint64 file_size = 2; bool is_directory = 3; bool is_pe = 4;
+  uint64 volume_serial = 5; bytes file_id_128 = 6; uint32 hard_link_count = 7;
+  bytes file_sha256 = 8; bytes authenticode_sha256 = 9; optional bytes authenticode_sha1 = 10;
+  bool signature_trusted = 11; int32 wintrust_status = 12;
+  string signature_source = 13;             // "Embedded" | "Catalog" | "Unsigned" | "Untrusted"
+  string signer_cn = 14; string publisher_dn = 15;
+  bytes ca_tbs_sha256 = 16; bytes root_tbs_sha256 = 17; bytes leaf_cert_sha256 = 18;
+  string company_name = 19; string product_name = 20; string original_filename = 21;
+  string internal_name = 22; string file_description = 23; string file_version = 24;
+  optional uint32 motw_zone = 25; bool user_writable = 26;
+  optional string matched_managed_root_id = 27; optional string relative_to_root = 28;
+  optional bytes applocker_hash = 29; repeated bytes ci_page_hashes = 30;
+  bool is_msi = 31; bool msi_has_custom_actions = 32; repeated string msi_custom_action_summary = 33;
+}
+
+message BrokerResponse {
+  uint32 version = 1; bytes request_id = 2; int32 action = 3; // 기존 1..6 완벽 호환
+  optional string rule_id = 4; optional uint32 pid = 5; string reason = 6;
+  optional FileEvidence evidence = 7;
+  optional string approval_ticket_id = 8;
+  optional UserTrayState tray_state = 9;
+}
+
+message UserTrayState {
+  bool server_online = 1; uint64 applied_bundle_version = 2; bool enforce_mode = 3;
+  int64 last_sync_unix = 4;
+  repeated UserApprovalSummary my_approvals = 5; // 호출자 본인 SID + 세션 항목만 반환!
+  repeated UserBlockNotice recent_blocks = 6;
+}
+message UserApprovalSummary {
+  string request_id = 1; ApprovalKind kind = 2; string target_path = 3;
+  string state = 4; // "queued_offline" | "pending" | "approved_grant" | "published" | "rejected" | "expired"
+  string decision_note = 5; optional string grant_id = 6; optional int64 expires_at = 7; uint32 remaining_uses = 8;
+  repeated string approved_args = 9; optional bytes argv_digest = 10; optional string template_id = 11;
+}
+message UserBlockNotice { int64 timestamp = 1; uint32 event_id = 2; string path = 3; bytes authenticode_sha256 = 4; }

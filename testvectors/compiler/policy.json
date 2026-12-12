@@ -1,0 +1,132 @@
+{
+  "rules": [
+    {
+      "id": "12345678-0000-4000-8000-000000000001",
+      "name": "Rule 1 & audit",
+      "priority": 100,
+      "file_kind": 0,
+      "matcher": {
+        "value": {
+          "Hash": {
+            "authenticode_sha256": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "authenticode_sha1": null,
+            "file_sha256": null,
+            "page_hashes": []
+          }
+        }
+      },
+      "scope": {
+        "value": {
+          "Principals": {
+            "sids": [
+              "S-1-5-21-1-2-3-1000"
+            ]
+          }
+        }
+      },
+      "action": {
+        "Allow": {}
+      },
+      "conditions": null,
+      "not_before": null,
+      "not_after": null,
+      "origin": "Manual"
+    },
+    {
+      "id": "12345678-0000-4000-8000-000000000002",
+      "name": "Rule 2 & audit",
+      "priority": 100,
+      "file_kind": 0,
+      "matcher": {
+        "value": {
+          "Hash": {
+            "authenticode_sha256": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "authenticode_sha1": null,
+            "file_sha256": null,
+            "page_hashes": []
+          }
+        }
+      },
+      "scope": {
+        "value": {
+          "Everyone": {}
+        }
+      },
+      "action": {
+        "Deny": {}
+      },
+      "conditions": null,
+      "not_before": null,
+      "not_after": null,
+      "origin": "Manual"
+    }
+  ],
+  "offline_grace_seconds": 86400,
+  "travel_ttl_seconds": 604800
+}

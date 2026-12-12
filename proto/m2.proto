@@ -1,0 +1,112 @@
+syntax = "proto3";
+package nal.m2;
+import "policy.proto";
+
+enum ElevationFlowV2 {
+  ELEVATION_FLOW_UNSPECIFIED = 0;   // 누락(암묵적 0) 및 미지 값 즉시 거부
+  ELEVATION_FLOW_AUTO = 1;          // 서명된 인자 제약 충족 시 무프롬프트 브로커 상승
+  ELEVATION_FLOW_CONSENT = 2;       // High IL 대화형 일회 동의창 확인 후 브로커 상승
+  ELEVATION_FLOW_JUSTIFICATION = 3; // High IL 동의창 + 비어 있지 않은 사유 입력 후 상승
+  ELEVATION_FLOW_APPROVAL = 4;      // 일반 ELEVATE 거부, 서명된 Grant(RUN_GRANT)로만 실행
+}
+
+message ElevationSpec {
+  string template_id = 1;                   // "elev.app" | "elev.installer" | "elev.app.nochild"
+  ElevationFlowV2 flow = 2;                 // 1..4 필수, 0(UNSPECIFIED) 거부 (암묵적 AUTO 금지)
+  optional uint64 max_duration_seconds = 3; // Some(0) 거부
+  bool require_staging = 4;                 // action=3(Elevate)에서 반드시 true(false 거부)
+}
+
+message ObjectId { uint64 volume=1; bytes file_id=2; }
+message ManagedRoot { string root_id=1; string host=2; string path=3; uint64 volume=4; bytes file_id=5; }
+message Attributes {
+  optional string product=1; optional string original_filename=2;
+  optional string internal_name=3; optional string description=4;
+  optional string min_version=5; optional string max_version=6; optional string company=7;
+}
+message Signer { nal.v1.Publisher publisher=1; Attributes attrs=2; optional bytes leaf_pin=3; optional bytes root_pin=4; }
+
+message RuleV2 {
+  string id=1; nal.v1.FileKind kind=2; nal.v1.Scope scope=3; uint32 action=4;
+  oneof selector { nal.v1.Hash hash=5; Signer signer_and_attrs=6; Attributes device_deny_attrs=7; string managed_path=8; }
+  nal.v1.Conditions conditions=9;
+  oneof execution {
+    string drop_template_id=10; // action=4(DropRights) 전용 필수 ("drop.standard" | "drop.low")
+    ElevationSpec elevation=13; // action=3(Elevate) 전용 필수
+  }
+  optional int64 start=11; optional int64 end=12;
+}
+
+message Evidence {
+  bytes full_sha256=1; repeated bytes ci_hashes=2; optional bytes applocker_hash=3;
+  uint64 size=4; nal.v1.FileKind kind=5; int32 trust_status=6;
+  repeated bytes chain_der_hashes=7; bytes ca_tbs=8; string publisher_dn=9;
+  Attributes attribs=10; optional uint32 motw_zone=11; ObjectId volume_file_id=12;
+  int64 verified_at=13; string final_path=14; string leaf_cn=15; bool user_writable=16;
+  optional string collection_error=17; bool msi_has_custom_actions=18;
+  string file_version=19; repeated string msi_custom_action_summary=20;
+}
+
+message Artifact {
+  string kind=1; string policy_guid=2; string base_guid=3; uint64 version_ex=4;
+  oneof source { bytes inline_xml=5; bytes blob_ref=8; }
+  bytes sha256=6; // 항상 전달된 정규 XML 원문 바이트의 SHA-256 (32B)
+  string build_profile=7;
+}
+
+message CipBinding {
+  string build_profile=1; string policy_guid=2; string base_guid=3;
+  uint64 normal_version_ex=4; bytes normal_cip_sha256=5;     // 정상 V .cip 바이너리 SHA-256
+  uint64 recovery_version_ex=6; bytes recovery_cip_sha256=7; // 비상 Audit V+1 .cip 바이너리 SHA-256
+  bytes normal_xml_sha256=8; bytes recovery_xml_sha256=9;
+}
+
+message RecoveryManifest { // PayloadType::RECOVERY_MANIFEST=9 서명 대상
+  uint64 normal_bundle_version=1; uint64 recovery_bundle_version=2;
+  repeated string host_ids=3; int64 issued=4; int64 expires=5;
+  repeated CipBinding cip_bindings=6; repeated string remove_policy_guids=7;
+  bytes applocker_audit_xml=8; bytes applocker_audit_xml_sha256=9;
+  repeated string allowed_recovery_sids=10;
+  bytes arm_nonce=11; // 32 random bytes, matched to protected one-use recovery state
+}
+
+message Mode { string collection=1; string mode=2; }
+
+message Grant { // PayloadType::GRANT=2 서명 대상 (ApprovalGrantV2)
+  string grant_id=1; string request_id=2; string host=3; string user_sid=4; bytes full_sha256=5;
+  bytes argv_digest=6; string template_id=7; bytes policy_digest=8; int64 nbf=9; int64 exp=10;
+  uint32 max_uses=11; uint32 action=12;
+  ElevationFlowV2 flow=13;                  // Elevate 시 1(AUTO)|2(CONSENT, 기본)|3(JUSTIFICATION); 0·4 거부
+  optional uint64 max_duration_seconds=14;  // Some(0) 거부
+  bool require_staging=15;                  // Elevate 시 true 필수
+  string target_path=16;                    // 승인 당시 정규화된 final_path
+  optional ObjectId target_volume_file_id=17; // 로컬 파일 객체 신원 결속(교체 시 거부)
+}
+
+message AclRule {
+  string rule_id=1; uint64 revision=2; string host=3; string trustee_sid=4; string root_id=5;
+  repeated string relative_components=6; ObjectId target_volume_file_id=7; string kind=8; string scope=9;
+  uint32 mask=10; int64 nbf=11; int64 exp=12; string coverage=13;
+}
+
+message BundleV2 { // PayloadType::BUNDLE_V2=8 서명 대상
+  uint32 schema_major=1; string group_id=2; repeated string host_ids=3; uint64 version=4;
+  int64 issued=5; int64 expires=6; repeated uint32 required_features=7;
+  repeated Artifact artifacts=8; repeated RuleV2 rules=9; repeated AclRule acl=10;
+  bytes recovery_manifest_digest=11; repeated Mode collection_modes=12; uint64 target_generation=13;
+  repeated ManagedRoot roots=14; repeated string retained_admin_sids=15; bool enforce_local_admins=16;
+}
+
+message RevocationSet {
+  uint64 epoch=1;
+  repeated string revoked_key_ids=2;
+  uint64 issued_at_unix=3;
+  uint64 expires_at_unix=4;
+}
+// Preserve payload bytes verbatim, including unknown fields.
+message SignedRevocationSet { bytes raw_payload=1; bytes signature=2; }
+
+message GrantReceiptEvent {
+  uint64 seq=1; string grant_id=2; string request_id=3; bytes grant_envelope_sha256=4;
+  string phase=5; uint64 occurred_at_unix=6; optional uint32 pid=7; string error=8;
+}

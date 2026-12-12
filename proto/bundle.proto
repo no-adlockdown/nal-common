@@ -1,0 +1,4 @@
+syntax = "proto3";
+package nal.v1;
+import "policy.proto";
+message Bundle { string host_group_id=1; uint64 version=2; int64 issued_at=3; int64 expires_at=4; bytes wdac_base_xml=5; repeated bytes wdac_supplemental_xml=6; bytes applocker_xml=7; Policy broker_rules=8; }

@@ -1,0 +1,16 @@
+syntax = "proto3";
+package nal.v1;
+enum FileKind { EXE=0; DLL=1; MSI=2; SCRIPT=3; PACKAGED=4; }
+message Hash { bytes authenticode_sha256=1; optional bytes authenticode_sha1=2; optional bytes file_sha256=3; repeated bytes page_hashes=4; optional bytes applocker_hash=5; }
+message Publisher { bytes ca_tbs_hash=1; string leaf_cn=2; string publisher_dn=3; optional string product=4; optional string original_filename=5; optional string min_version=6; optional string max_version=7; }
+message PackageFamily { string pfn=1; optional string min_version=2; }
+message Matcher { oneof value { Hash hash=1; Publisher publisher=2; string path=3; PackageFamily package=4; } }
+message Sids { repeated string sids=1; }
+message Scope { oneof value { Empty everyone=1; Sids principals=2; } }
+message Empty {}
+enum ElevationFlow { AUTO=0; CONSENT=1; JUSTIFICATION=2; APPROVAL=3; }
+message Elevate { string template_id=1; ElevationFlow flow=2; optional uint64 max_duration_seconds=3; bool require_staging=4; }
+message Conditions { oneof arguments { string exact=1; string prefix=2; Arguments allow_list=3; } optional uint32 motw_max_zone=4; bool require_online=5; optional uint32 max_uses=6; }
+message Arguments { repeated string values=1; }
+message Rule { string id=1; string name=2; uint32 priority=3; FileKind file_kind=4; Matcher matcher=5; Scope scope=6; oneof action { Empty allow=7; Empty deny=8; Empty audit=9; Elevate elevate=10; string drop_rights_template=11; } Conditions conditions=12; optional int64 not_before=13; optional int64 not_after=14; string origin=15; }
+message Policy { repeated Rule rules=1; uint64 offline_grace_seconds=2; uint64 travel_ttl_seconds=3; }

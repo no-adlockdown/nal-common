@@ -1,0 +1,14 @@
+[package]
+name = "policy-compiler"
+version.workspace = true
+license.workspace = true
+edition = "2021"
+
+[dependencies]
+sha2 = "0.10"
+common-policy = {path="../common-policy"}
+uuid = {version="1",features=["v5"]}
+hex = "0.4"
+[dev-dependencies]
+prost = "0.13"
+serde_json = "1"

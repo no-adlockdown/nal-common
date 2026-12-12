@@ -1,0 +1,27 @@
+syntax = "proto3";
+package nal.internal.v2;
+import "m2.proto";
+message Hello { string host_id=1; uint64 generation=2; repeated uint32 features=3; nal.m2.SignedRevocationSet revocations=4; }
+message Install { bytes raw_envelope=1; } // SignedEnvelope(BUNDLE_V2=8 또는 GRANT=2) 원문 바이트
+message Receipt { uint64 version=1; bytes raw_sha256=2; string phase=3; string error=4; bytes observed=5; }
+message Poll { bytes cursor=1; uint32 limit=2; }
+message Batch { bytes batch_id=1; repeated bytes records=2; bytes next_cursor=3; }
+message SubmitApproval { bytes raw_approval_request=1; } // 브로커가 검증·수집한 nal.v1.ApprovalRequest
+message DecisionSync {
+  string request_id=1; uint64 revision=2; string state=3; string decision_note=4;
+  optional bytes raw_grant_envelope=5; // state=="approved_grant" 시 불변 SignedEnvelope(GRANT=2)
+  string error_code=6;
+}
+// Delete only through the contiguous ACK confirmed by the server, then return up
+// to limit remaining events in ascending sequence order. Unacked events replay.
+message DrainGrantReceiptsRequest { uint32 limit=1; uint64 ack_through_seq=2; }
+message DrainGrantReceiptsResponse { repeated nal.m2.GrantReceiptEvent events=1; }
+message InternalFrame {
+  bytes correlation_id=1;
+  oneof op {
+    Hello hello=2; Install install=3; Receipt receipt=4; Poll poll=5;
+    bytes ack_batch_id=6; string disable_reason=7; Batch batch=8;
+    SubmitApproval submit_approval=9; DecisionSync decision_sync=10;
+    DrainGrantReceiptsRequest drain_grant_receipts=11; DrainGrantReceiptsResponse grant_receipts=12;
+  }
+}

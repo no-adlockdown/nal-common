@@ -1,0 +1,56 @@
+syntax = "proto3";
+package nal.v1;
+import "events.proto";
+import "internal_v2.proto";
+import "m2.proto";
+import "envelope.proto";
+message OsCapabilities { uint32 build=1; uint32 ubr=2; string edition_id=3; bool citool=4; bool mdm_bridge=5; bool mdm_enrolled=6; bool configci=7; bool appidsvc_running=8; }
+message EnrollRequest { string token=1; bytes csr=2; string hostname=3; string computer_sid=4; string computer_guid=5; OsCapabilities capabilities=6; }
+message Credentials { bytes certificate=1; string host_id=2; SignedEnvelope first_bundle=3; }
+message EnrollResponse { oneof result { Credentials credentials=1; uint32 retry_after_seconds=2; } }
+message GetBundleRequest { uint64 current_version=1; }
+message GetBundleResponse { oneof result { SignedEnvelope bundle=1; bool not_modified=2; } }
+message HeartbeatRequest { bytes nonce=1; uint64 current_version=2; OsCapabilities capabilities=3; repeated bytes active_cip_hashes=4; uint64 capabilities_v2=5; repeated nal.internal.v2.Receipt receipts=6; int64 clock_state=7; repeated nal.m2.GrantReceiptEvent grant_receipts=8; }
+message HeartbeatResponse {
+  SignedEnvelope time_token=1; uint64 expected_version=2; bytes ack_hash=3;
+  nal.m2.SignedRevocationSet revocations=4;
+  // Highest contiguous sequence durably accepted for this host. Zero means none.
+  uint64 acked_grant_receipt_seq=5;
+}
+message WatchRequest { uint64 current_version=1; }
+message Notification { oneof result { uint64 bundle_available=1; SignedEnvelope signed_notification=2; } }
+service AgentGateway {
+ rpc GetDecision(GetDecisionRequest) returns (GetDecisionResponse);
+ rpc GetBundleV2(GetBundleV2Request) returns (GetBundleV2Response);
+ rpc RenewCert(RenewRequest) returns (RenewResponse);
+ rpc RequestApproval(ApprovalRequest) returns (ApprovalTicket);
+ rpc UploadSample(stream SampleChunk) returns (SampleAck);
+ rpc Enroll(EnrollRequest) returns (EnrollResponse);
+ rpc GetBundle(GetBundleRequest) returns (GetBundleResponse);
+ rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+ rpc ReportEvents(stream EventBatch) returns (EventAck);
+ rpc Watch(WatchRequest) returns (stream Notification);
+}
+message RenewRequest { bytes csr=1; }
+message RenewResponse { bytes certificate=1; }
+message ApprovalRequest {
+  string request_id=1; string user_sid=2; bytes file_sha256=3; string template_id=4; string reason=5;
+  uint32 action=6;                           // 1 AllowExec, 3 Elevate, 4 DropRights, 6 AclGrant
+  optional nal.m2.Evidence evidence=7;       // 실행/상승/하강 신청 시 필수
+  optional nal.m2.AclRule acl_request=8;     // AclGrant 신청 시 필수
+  bytes session_correlation=9; bytes client_nonce=10;
+  repeated string args=11;                   // 브로커가 검증한 정규 인자 배열 (ACL 신청 시 빈 배열 강제)
+  bytes argv_digest=12;                      // 32B UTF-16LE 길이 구분 SHA-256 (서버가 args로부터 재검증)
+  uint64 requested_duration_seconds=13;
+  uint64 revision=14;
+}
+message GetDecisionRequest { string request_id=1; uint64 known_revision=2; }
+message GetDecisionResponse {
+  uint64 revision=1; string state=2; bytes raw_result=3; string error_code=4; string decision_note=5;
+}
+message GetBundleV2Request { uint64 current_version=1; uint64 generation=2; }
+message GetBundleV2Response { oneof result { bytes raw_envelope=1; bool not_modified=2; } nal.m2.SignedRevocationSet revocations=3; }
+
+message ApprovalTicket { string ticket_id=1; }
+message SampleChunk { string request_id=1; uint64 offset=2; bytes data=3; }
+message SampleAck { bytes file_sha256=1; }
